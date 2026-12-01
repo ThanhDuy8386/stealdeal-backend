@@ -32,27 +32,27 @@ namespace StealDeal.Services.Store.API.Controllers
             return Ok(result);
         }
 
-        // POST api/categories  [Admin only]
+        // POST api/categories  [Admin or SuperAdmin]
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> Create([FromBody] CreateCategoryRequest request)
         {
             var result = await _categoryService.CreateAsync(request);
             return CreatedAtAction(nameof(GetBySlug), new { slug = result.Slug }, result);
         }
 
-        // PUT api/categories/{id}  [Admin only]
+        // PUT api/categories/{id}  [Admin or SuperAdmin]
         [HttpPut("{id:guid}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCategoryRequest request)
         {
             var result = await _categoryService.UpdateAsync(id, request);
             return Ok(result);
         }
 
-        // DELETE api/categories/{id}  [Admin only]
+        // DELETE api/categories/{id}  [Admin or SuperAdmin]
         [HttpDelete("{id:guid}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> Delete(Guid id)
         {
             await _categoryService.DeleteAsync(id);

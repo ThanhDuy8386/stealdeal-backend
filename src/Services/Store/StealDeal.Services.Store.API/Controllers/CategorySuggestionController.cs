@@ -36,18 +36,27 @@ namespace StealDeal.Services.Store.API.Controllers
             return Ok(result);
         }
 
-        // GET api/category-suggestions/pending  [Admin only]
+        // GET api/store/category-suggestions  [Admin or SuperAdmin]
+        [HttpGet]
+        [Authorize(Roles = "Admin,SuperAdmin")]
+        public async Task<IActionResult> GetAllSuggestions()
+        {
+            var result = await _categorySuggestionService.GetAllSuggestionsAsync();
+            return Ok(result);
+        }
+
+        // GET api/category-suggestions/pending  [Admin or SuperAdmin]
         [HttpGet("pending")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> GetPendingSuggestions()
         {
             var result = await _categorySuggestionService.GetPendingSuggestionsAsync();
             return Ok(result);
         }
 
-        // POST api/category-suggestions/{id}/review  [Admin only]
+        // POST api/category-suggestions/{id}/review  [Admin or SuperAdmin]
         [HttpPost("{id:guid}/review")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> ReviewSuggestion(Guid id, [FromBody] ReviewCategorySuggestionRequest request)
         {
             var result = await _categorySuggestionService.ReviewSuggestionAsync(id, request);

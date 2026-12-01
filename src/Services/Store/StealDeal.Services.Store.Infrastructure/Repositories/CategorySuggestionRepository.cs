@@ -36,6 +36,14 @@ namespace StealDeal.Services.Store.Infrastructure.Repositories
                 .FirstOrDefaultAsync(cs => cs.Id == id);
         }
 
+        public async Task<IEnumerable<CategorySuggestion>> GetAllAsync()
+        {
+            return await _context.CategorySuggestions
+                .Include(cs => cs.Store)
+                .OrderByDescending(cs => cs.CreatedAt)
+                .ToListAsync();
+        }
+
         public async Task<IEnumerable<CategorySuggestion>> GetByStatusAsync(string status)
         {
             return await _context.CategorySuggestions

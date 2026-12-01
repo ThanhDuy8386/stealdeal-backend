@@ -10,6 +10,8 @@ namespace StealDeal.Services.Store.Application.DTOs.Responses
         public Guid BuyerId { get; set; }
         public string BuyerName { get; set; } = null!;
         public Guid StoreId { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? StoreName { get; set; }
         public Guid BagId { get; set; }
         public string? BagName { get; set; }
         public int RatingScore { get; set; }

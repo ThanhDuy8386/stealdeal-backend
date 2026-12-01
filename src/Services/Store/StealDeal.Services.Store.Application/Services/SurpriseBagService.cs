@@ -145,11 +145,18 @@ namespace StealDeal.Services.Store.Application.Services
             return bag.ToResponse();
         }
 
-        public async Task DeleteAsync(Guid bagId)
+        public async Task DeleteAsync(Guid bagId, Guid userId, bool isAdmin)
         {
             var bag = await _bagRepository.GetByIdAsync(bagId);
             if (bag is null)
                 throw new NotFoundException("Bag not found.");
+
+            if (!isAdmin)
+            {
+                var store = await _storeRepository.GetByOwnerIdAsync(userId);
+                if (store is null || bag.StoreId != store.Id)
+                    throw new ForbiddenException("You do not own this bag.");
+            }
 
             _bagRepository.Delete(bag);
             await _unitOfWork.SaveChangesAsync();

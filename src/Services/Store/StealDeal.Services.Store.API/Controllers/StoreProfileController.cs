@@ -1,7 +1,9 @@
 using System;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using StealDeal.Services.Store.Application.DTOs.Requests;
 using StealDeal.Services.Store.Application.Services.Interfaces;
@@ -73,6 +75,24 @@ namespace StealDeal.Services.Store.API.Controllers
             return Ok(result);
         }
 
+        // POST api/store/stores/me/avatar  [Seller only]
+        [HttpPost("me/avatar")]
+        [Authorize(Roles = "Seller")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UploadAvatar(IFormFile? file, CancellationToken cancellationToken)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest("Uploaded file is empty.");
+
+            var fileDto = new FileUploadRequest(
+                file.OpenReadStream(),
+                file.FileName,
+                file.ContentType,
+                file.Length);
+            var result = await _storeService.UploadAvatarAsync(GetCurrentUserId(), fileDto, cancellationToken);
+            return Ok(result);
+        }
+
         // PATCH api/store/stores/{id}/verify  [Admin only]
         [HttpPatch("{id:guid}/verify")]
         [Authorize(Roles = "Admin,SuperAdmin")]
@@ -91,9 +111,9 @@ namespace StealDeal.Services.Store.API.Controllers
             return NoContent();
         }
 
-        // PATCH api/store/stores/{id}/toggle-active  [Admin only]
+        // PATCH api/store/stores/{id}/toggle-active  [Admin or SuperAdmin]
         [HttpPatch("{id:guid}/toggle-active")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> ToggleActive(Guid id)
         {
             await _storeService.ToggleActiveAsync(id);

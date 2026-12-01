@@ -9,6 +9,7 @@ namespace StealDeal.Services.Store.Domain.Interfaces
     {
         Task AddAsync(CategorySuggestion categorySuggestion);
         Task<CategorySuggestion?> GetByIdAsync(Guid id);
+        Task<IEnumerable<CategorySuggestion>> GetAllAsync();
         Task<IEnumerable<CategorySuggestion>> GetByStatusAsync(string status);
         Task<IEnumerable<CategorySuggestion>> GetByStoreIdAsync(Guid storeId);
         void Update(CategorySuggestion categorySuggestion);

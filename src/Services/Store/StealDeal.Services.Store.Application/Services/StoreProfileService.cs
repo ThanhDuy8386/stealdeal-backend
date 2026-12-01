@@ -20,15 +20,18 @@ namespace StealDeal.Services.Store.Application.Services
         private readonly IStoreProfileRepository _storeRepository;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IOutboxMessageRepository _outboxMessageRepository;
+        private readonly IS3StorageService _s3StorageService;
 
         public StoreProfileService(
             IStoreProfileRepository storeRepository,
             IUnitOfWork unitOfWork,
-            IOutboxMessageRepository outboxMessageRepository)
+            IOutboxMessageRepository outboxMessageRepository,
+            IS3StorageService s3StorageService)
         {
             _storeRepository = storeRepository;
             _unitOfWork = unitOfWork;
             _outboxMessageRepository = outboxMessageRepository;
+            _s3StorageService = s3StorageService;
         }
 
         public async Task<StoreProfileResponse> CreateAsync(Guid ownerId, CreateStoreRequest request)
@@ -193,6 +196,34 @@ namespace StealDeal.Services.Store.Application.Services
         {
             var pendingStores = await _storeRepository.GetPendingVerificationAsync();
             return pendingStores.Select(s => s.ToPendingResponse()).ToList();
+        }
+
+        public async Task<StoreProfileResponse> UploadAvatarAsync(
+            Guid ownerId,
+            FileUploadRequest image,
+            CancellationToken cancellationToken = default)
+        {
+            var store = await _storeRepository.GetByOwnerIdAsync(ownerId);
+            if (store is null)
+                throw new NotFoundException("You do not have a store yet.");
+
+            using (image.Stream)
+            {
+                var avatarUrl = await _s3StorageService.UploadImageAsync(
+                    image.Stream,
+                    image.FileName,
+                    image.ContentType,
+                    image.Length,
+                    $"stores/{store.Id}/avatar",
+                    cancellationToken);
+                store.AvatarUrl = avatarUrl;
+            }
+
+            store.UpdatedAt = DateTime.UtcNow;
+            _storeRepository.Update(store);
+            await _unitOfWork.SaveChangesAsync();
+
+            return store.ToResponse();
         }
     }
 }

@@ -78,6 +78,12 @@ namespace StealDeal.Services.Store.Application.Services
             return suggestions.Select(s => s.ToResponse());
         }
 
+        public async Task<IEnumerable<CategorySuggestionResponse>> GetAllSuggestionsAsync()
+        {
+            var suggestions = await _categorySuggestionRepository.GetAllAsync();
+            return suggestions.Select(s => s.ToResponse());
+        }
+
         public async Task<IEnumerable<CategorySuggestionResponse>> GetPendingSuggestionsAsync()
         {
             var pendingSuggestions = await _categorySuggestionRepository.GetByStatusAsync("Pending");

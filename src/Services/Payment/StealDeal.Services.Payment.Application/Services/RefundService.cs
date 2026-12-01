@@ -66,7 +66,8 @@ namespace StealDeal.Services.Payment.Application.Services
             if (refund == null)
                 throw new NotFoundException("Refund not found.");
 
-            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                || role.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
             // Must be admin or the owner of the original transaction
             bool isTransactionOwner = refund.Transaction?.UserId == userId;
 
@@ -82,7 +83,8 @@ namespace StealDeal.Services.Payment.Application.Services
             if (transaction == null)
                 throw new NotFoundException("Transaction not found.");
 
-            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                || role.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
             bool isOwner = transaction.UserId == userId;
 
             if (!isAdmin && !isOwner)

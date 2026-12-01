@@ -97,12 +97,14 @@ namespace StealDeal.Services.Store.API.Controllers
             return Ok(result);
         }
 
-        // DELETE api/store/bags/{id}  [Seller only]
+        // DELETE api/store/bags/{id}  [Seller owner, Admin, or SuperAdmin]
         [HttpDelete("{id:guid}")]
-        [Authorize(Roles = "Seller")]
+        [Authorize(Roles = "Seller,Admin,SuperAdmin")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            await _bagService.DeleteAsync(id);
+            var userId = GetCurrentUserId();
+            var isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+            await _bagService.DeleteAsync(id, userId, isAdmin);
             return NoContent();
         }
 

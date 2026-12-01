@@ -10,6 +10,7 @@ namespace StealDeal.Services.Store.Application.Services.Interfaces
     {
         Task<CategorySuggestionResponse> CreateCategorySuggestionAsync(Guid ownerId, CreateCategorySuggestionRequest request);
         Task<IEnumerable<CategorySuggestionResponse>> GetMyCategorySuggestionsAsync(Guid ownerId);
+        Task<IEnumerable<CategorySuggestionResponse>> GetAllSuggestionsAsync();
         Task<IEnumerable<CategorySuggestionResponse>> GetPendingSuggestionsAsync();
         Task<CategorySuggestionResponse> ReviewSuggestionAsync(Guid suggestionId, ReviewCategorySuggestionRequest request);
     }

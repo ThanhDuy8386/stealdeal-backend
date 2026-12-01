@@ -91,5 +91,76 @@ namespace StealDeal.Services.Order.Infrastructure.Repositories
                     .SetProperty(order => order.UpdatedAt, occurredAtUtc), cancellationToken);
             return affected == 1;
         }
+
+        public async Task<AdminOrderStatistics> GetAdminStatisticsAsync(DateTime? fromUtc, DateTime? toUtc,
+            CancellationToken cancellationToken = default)
+        {
+            var query = _context.OrderProfiles.AsNoTracking();
+
+            if (fromUtc.HasValue)
+                query = query.Where(o => o.CreatedAt >= fromUtc.Value);
+
+            if (toUtc.HasValue)
+                query = query.Where(o => o.CreatedAt < toUtc.Value);
+
+            var grouped = await query
+                .GroupBy(o => o.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.TotalAmount) })
+                .ToListAsync(cancellationToken);
+
+            var totalOrders = grouped.Sum(g => g.Count);
+            var confirmedOrderValue = grouped
+                .Where(g => string.Equals(g.Status, OrderStatuses.Confirmed, StringComparison.OrdinalIgnoreCase))
+                .Sum(g => g.Total);
+
+            var statusCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in grouped)
+            {
+                if (string.IsNullOrWhiteSpace(entry.Status))
+                    continue;
+
+                statusCounts[entry.Status] = statusCounts.GetValueOrDefault(entry.Status) + entry.Count;
+            }
+
+            var activeCustomers = 0;
+            var activeStores = 0;
+            if (totalOrders > 0)
+            {
+                activeCustomers = await query.Select(o => o.UserId).Distinct().CountAsync(cancellationToken);
+                activeStores = await query.Select(o => o.StoreId).Distinct().CountAsync(cancellationToken);
+            }
+
+            return new AdminOrderStatistics
+            {
+                ConfirmedOrderValue = confirmedOrderValue,
+                TotalOrders = totalOrders,
+                ActiveCustomers = activeCustomers,
+                ActiveStores = activeStores,
+                StatusCounts = statusCounts
+            };
+        }
+
+        public async Task<(List<OrderProfile> Items, int TotalCount)> GetPagedAsync(int page, int pageSize, string? status,
+            CancellationToken cancellationToken = default)
+        {
+            var query = _context.OrderProfiles.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                var normalizedStatus = status.Trim();
+                query = query.Where(o => o.Status == normalizedStatus);
+            }
+
+            var totalCount = await query.CountAsync(cancellationToken);
+            var items = await query
+                .Include(o => o.Items)
+                .OrderByDescending(o => o.CreatedAt)
+                .ThenByDescending(o => o.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            return (items, totalCount);
+        }
     }
 }

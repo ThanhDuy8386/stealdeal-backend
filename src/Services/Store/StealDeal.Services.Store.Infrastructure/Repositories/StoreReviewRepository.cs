@@ -86,6 +86,7 @@ namespace StealDeal.Services.Store.Infrastructure.Repositories
         {
             var query = _context.StoreReviews
                 .Include(x => x.Bag)
+                .Include(x => x.Store)
                 .Where(x => x.IsReported);
 
             var totalCount = await query.CountAsync();

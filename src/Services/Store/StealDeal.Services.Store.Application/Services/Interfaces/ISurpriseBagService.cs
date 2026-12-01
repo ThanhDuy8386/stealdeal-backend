@@ -11,7 +11,7 @@ namespace StealDeal.Services.Store.Application.Services.Interfaces
     {
         Task<SurpriseBagResponse> CreateAsync(Guid ownerId, CreateBagRequest request, FileUploadRequest? image = null, CancellationToken cancellationToken = default);
         Task<SurpriseBagResponse> UpdateAsync(Guid bagId, Guid ownerId, UpdateBagRequest request, FileUploadRequest? image = null, CancellationToken cancellationToken = default);
-        Task DeleteAsync(Guid bagId);
+        Task DeleteAsync(Guid bagId, Guid userId, bool isAdmin);
         Task<SurpriseBagResponse> GetByIdAsync(Guid id);
         Task<List<SurpriseBagResponse>> GetAllAsync();        // có thể thêm filter/paging sau
         Task<List<SurpriseBagResponse>> GetByStoreIdAsync(Guid storeId);
