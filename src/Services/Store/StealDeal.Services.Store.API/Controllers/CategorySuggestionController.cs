@@ -36,6 +36,15 @@ namespace StealDeal.Services.Store.API.Controllers
             return Ok(result);
         }
 
+        // GET api/store/category-suggestions  [Admin or SuperAdmin]
+        [HttpGet]
+        [Authorize(Roles = "Admin,SuperAdmin")]
+        public async Task<IActionResult> GetAllSuggestions()
+        {
+            var result = await _categorySuggestionService.GetAllSuggestionsAsync();
+            return Ok(result);
+        }
+
         // GET api/category-suggestions/pending  [Admin or SuperAdmin]
         [HttpGet("pending")]
         [Authorize(Roles = "Admin,SuperAdmin")]
