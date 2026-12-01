@@ -33,6 +33,7 @@ namespace StealDeal.Services.Store.Application.Mappings
                 BuyerId = review.BuyerId,
                 BuyerName = review.BuyerName,
                 StoreId = review.StoreId,
+                StoreName = review.Store?.Name,
                 BagId = review.BagId,
                 BagName = review.Bag?.Name,
                 RatingScore = review.RatingScore,
