@@ -15,5 +15,7 @@ namespace StealDeal.Services.Order.Application.Services.Interfaces
         Task<OrderResponse> UpdateOrderStatusAsync(Guid orderId, Guid userId, IEnumerable<string> roles, UpdateOrderStatusRequest request, CancellationToken cancellationToken = default);
         Task<OrderResponse> MarkNoShowAsync(Guid orderId, Guid userId, IEnumerable<string> roles, MarkOrderNoShowRequest? request, CancellationToken cancellationToken = default);
         Task<OrderReviewEligibilityResponse> CheckReviewEligibilityAsync(Guid orderId, Guid buyerId, Guid bagId);
+        Task<AdminOrderStatisticsResponse> GetAdminStatisticsAsync(string? period, CancellationToken cancellationToken = default);
+        Task<PagedOrdersResponse> GetAdminOrdersAsync(int page = 1, int pageSize = 10, string? status = null, CancellationToken cancellationToken = default);
     }
 }

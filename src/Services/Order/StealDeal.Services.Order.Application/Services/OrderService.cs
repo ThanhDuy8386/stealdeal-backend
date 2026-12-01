@@ -324,5 +324,76 @@ namespace StealDeal.Services.Order.Application.Services
             };
 
         }
+
+        public async Task<AdminOrderStatisticsResponse> GetAdminStatisticsAsync(string? period,
+            CancellationToken cancellationToken = default)
+        {
+            var normalizedPeriod = string.IsNullOrWhiteSpace(period) ? "month" : period.Trim().ToLowerInvariant();
+            var nowUtc = DateTime.UtcNow;
+
+            DateTime? fromUtc;
+            DateTime? toUtc;
+            switch (normalizedPeriod)
+            {
+                case "day":
+                    fromUtc = DateTime.SpecifyKind(nowUtc.Date, DateTimeKind.Utc);
+                    toUtc = fromUtc.Value.AddDays(1);
+                    break;
+                case "month":
+                    fromUtc = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+                    toUtc = fromUtc.Value.AddMonths(1);
+                    break;
+                case "all":
+                    fromUtc = null;
+                    toUtc = null;
+                    break;
+                default:
+                    throw new BadRequestException("Period must be 'day', 'month', or 'all'.");
+            }
+
+            var stats = await _orderRepository.GetAdminStatisticsAsync(fromUtc, toUtc, cancellationToken);
+
+            return new AdminOrderStatisticsResponse
+            {
+                Period = normalizedPeriod,
+                FromUtc = fromUtc,
+                ToUtc = toUtc,
+                ConfirmedOrderValue = stats.ConfirmedOrderValue,
+                TotalOrders = stats.TotalOrders,
+                ActiveCustomers = stats.ActiveCustomers,
+                ActiveStores = stats.ActiveStores,
+                StatusCounts = new AdminOrderStatusCountsResponse
+                {
+                    Pending = stats.StatusCounts.GetValueOrDefault(OrderStatuses.Pending),
+                    Confirmed = stats.StatusCounts.GetValueOrDefault(OrderStatuses.Confirmed),
+                    NoShow = stats.StatusCounts.GetValueOrDefault(OrderStatuses.NoShow),
+                    Cancelled = stats.StatusCounts.GetValueOrDefault(OrderStatuses.Cancelled),
+                    InventoryReservationFailed = stats.StatusCounts.GetValueOrDefault(OrderStatuses.InventoryReservationFailed),
+                    PaymentFailed = stats.StatusCounts.GetValueOrDefault(OrderStatuses.PaymentFailed)
+                }
+            };
+        }
+
+        public async Task<PagedOrdersResponse> GetAdminOrdersAsync(int page = 1, int pageSize = 10, string? status = null,
+            CancellationToken cancellationToken = default)
+        {
+            var normalizedPage = page < 1 ? 1 : page;
+            var normalizedPageSize = Math.Clamp(pageSize, 1, 100);
+
+            var (items, totalCount) = await _orderRepository.GetPagedAsync(
+                normalizedPage,
+                normalizedPageSize,
+                status,
+                cancellationToken);
+
+            return new PagedOrdersResponse
+            {
+                Items = items.Select(o => o.ToResponse()).ToList(),
+                Page = normalizedPage,
+                PageSize = normalizedPageSize,
+                TotalCount = totalCount,
+                TotalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)normalizedPageSize)
+            };
+        }
     }
 }

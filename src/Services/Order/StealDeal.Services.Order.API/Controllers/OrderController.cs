@@ -80,6 +80,28 @@ namespace StealDeal.Services.Order.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("admin/statistics")]
+        [Authorize(Roles = OrderRoles.Administrator)]
+        [ProducesResponseType(typeof(AdminOrderStatisticsResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAdminStatistics([FromQuery] string? period, CancellationToken cancellationToken)
+        {
+            var result = await _orderService.GetAdminStatisticsAsync(period, cancellationToken);
+            return Ok(result);
+        }
+
+        [HttpGet("admin")]
+        [Authorize(Roles = OrderRoles.Administrator)]
+        [ProducesResponseType(typeof(PagedOrdersResponse), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAdminOrders(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? status = null,
+            CancellationToken cancellationToken = default)
+        {
+            var result = await _orderService.GetAdminOrdersAsync(page, pageSize, status, cancellationToken);
+            return Ok(result);
+        }
+
         [HttpPatch("{id:guid}/status")]
         [Authorize]
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateOrderStatusRequest request, CancellationToken cancellationToken)
