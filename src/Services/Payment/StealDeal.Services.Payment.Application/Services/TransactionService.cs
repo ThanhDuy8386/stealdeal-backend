@@ -54,7 +54,8 @@ namespace StealDeal.Services.Payment.Application.Services
             if (transaction == null)
                 throw new NotFoundException("Transaction not found.");
 
-            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                || role.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
             bool isOwner = transaction.UserId == userId;
 
             if (!isAdmin && !isOwner)
@@ -69,7 +70,8 @@ namespace StealDeal.Services.Payment.Application.Services
             if (transaction == null)
                 throw new NotFoundException("Transaction not found for this order.");
 
-            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                || role.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
             bool isOwner = transaction.UserId == userId;
 
             if (!isAdmin && !isOwner)

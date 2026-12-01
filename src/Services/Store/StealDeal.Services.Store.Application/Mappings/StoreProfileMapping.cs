@@ -41,8 +41,10 @@ namespace StealDeal.Services.Store.Application.Mappings
             store.Latitude = request.Latitude;
             store.Longitude = request.Longitude;
             store.Phone = request.Phone?.Trim();
-            store.BankAccount = request.BankAccount?.Trim();
-            store.LicenseUrl = request.LicenseUrl?.Trim();
+            if (!string.IsNullOrWhiteSpace(request.BankAccount))
+                store.BankAccount = request.BankAccount.Trim();
+            if (!string.IsNullOrWhiteSpace(request.LicenseUrl))
+                store.LicenseUrl = request.LicenseUrl.Trim();
             store.UpdatedAt = DateTime.UtcNow;
         }
 

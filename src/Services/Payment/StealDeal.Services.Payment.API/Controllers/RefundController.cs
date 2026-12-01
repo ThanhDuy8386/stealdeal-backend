@@ -20,7 +20,7 @@ namespace StealDeal.Services.Payment.API.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Seller,Admin")] // Buyers can request, but usually refunds are initialized by Seller/Admin.
+        [Authorize(Roles = "Seller,Admin,SuperAdmin")] // Buyers can request, but usually refunds are initialized by Seller/Admin.
         public async Task<IActionResult> Create([FromBody] CreateRefundRequest request)
         {
             var result = await _refundService.CreateRefundAsync(request);
@@ -48,7 +48,7 @@ namespace StealDeal.Services.Payment.API.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> GetAll()
         {
             var result = await _refundService.GetAllRefundsAsync();
@@ -56,7 +56,7 @@ namespace StealDeal.Services.Payment.API.Controllers
         }
 
         [HttpPatch("{id:guid}/status")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateRefundStatusRequest request)
         {
             var result = await _refundService.UpdateRefundStatusAsync(id, request);

@@ -58,7 +58,7 @@ namespace StealDeal.Services.Payment.API.Controllers
         }
 
         [HttpPatch("{id:guid}/status")]
-        [Authorize(Roles = "Admin")] // Gateway/IPN calls or internal system calls are usually Admin-authorized.
+        [Authorize(Roles = "Admin,SuperAdmin")] // Gateway/IPN calls or internal system calls are usually Admin-authorized.
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateTransactionStatusRequest request)
         {
             var result = await _transactionService.UpdateTransactionStatusAsync(id, request);
