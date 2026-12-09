@@ -2,8 +2,10 @@
 using StealDeal.Services.Order.Application.DTOs.Events;
 using StealDeal.Services.Order.Application.DTOs.Requests;
 using StealDeal.Services.Order.Application.DTOs.Response;
+using StealDeal.Services.Order.Application.Exceptions;
 using StealDeal.Services.Order.Application.Services;
 using StealDeal.Services.Order.Application.Services.Interfaces;
+using StealDeal.Services.Order.Application.Constants;
 using StealDeal.Services.Order.Domain.Interfaces;
 using StealDeal.Services.Order.Domain.Models;
 
@@ -98,35 +100,180 @@ public class OrderServiceTests
         Assert.True(unitOfWork.HadOrderAndMessageAtSave);
     }
 
+    [Fact]
+    public async Task CreateOrderAsync_SuspendedBuyer_DoesNotCreateOrder()
+    {
+        var orders = new OrderRepositoryFake();
+        var outbox = new OutboxRepositoryFake();
+        var unitOfWork = new UnitOfWorkFake(orders, outbox);
+        var catalogClient = CreateCatalogClient();
+        var identityClient = new IdentityClientFake
+        {
+            Eligibility = new PurchaseEligibilityClientResponse
+            {
+                Score = 40,
+                Tier = "TemporarilyBlocked",
+                CanCreateOrder = false,
+                MaxPendingOrders = 1,
+                Message = "Ordering is suspended."
+            }
+        };
+        var service = new OrderService(
+            orders, unitOfWork, outbox, catalogClient, identityClient);
+
+        var error = await Assert.ThrowsAsync<PurchaseRestrictionException>(() =>
+            service.CreateOrderAsync(
+                Guid.NewGuid(), "access-token", Request(catalogClient.StoreId, catalogClient.BagId)));
+
+        Assert.Equal(OrderReasonCodes.TrustScorePurchaseSuspended, error.ReasonCode);
+        Assert.Equal(40, error.Score);
+        Assert.Null(orders.Added);
+        Assert.Null(outbox.Added);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Equal(0, catalogClient.ReadCount);
+    }
+
+    [Fact]
+    public async Task CreateOrderAsync_LimitedBuyerWithPendingOrder_DoesNotCreateAnother()
+    {
+        var orders = new OrderRepositoryFake { PendingCount = 1 };
+        var outbox = new OutboxRepositoryFake();
+        var unitOfWork = new UnitOfWorkFake(orders, outbox);
+        var catalogClient = CreateCatalogClient();
+        var identityClient = new IdentityClientFake
+        {
+            Eligibility = new PurchaseEligibilityClientResponse
+            {
+                Score = 70,
+                Tier = "Limited",
+                CanCreateOrder = true,
+                MaxPendingOrders = 1
+            }
+        };
+        var service = new OrderService(
+            orders, unitOfWork, outbox, catalogClient, identityClient);
+
+        var error = await Assert.ThrowsAsync<PurchaseRestrictionException>(() =>
+            service.CreateOrderAsync(
+                Guid.NewGuid(), "access-token", Request(catalogClient.StoreId, catalogClient.BagId)));
+
+        Assert.Equal(OrderReasonCodes.PendingOrderLimitReached, error.ReasonCode);
+        Assert.Equal(1, error.MaxPendingOrders);
+        Assert.Null(orders.Added);
+        Assert.Null(outbox.Added);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    [Fact]
+    public async Task CreateOrderAsync_LimitedBuyerWithoutPendingOrder_CreatesOrder()
+    {
+        var orders = new OrderRepositoryFake();
+        var outbox = new OutboxRepositoryFake();
+        var unitOfWork = new UnitOfWorkFake(orders, outbox);
+        var catalogClient = CreateCatalogClient();
+        var identityClient = new IdentityClientFake
+        {
+            Eligibility = new PurchaseEligibilityClientResponse
+            {
+                Score = 70,
+                Tier = "Limited",
+                CanCreateOrder = true,
+                MaxPendingOrders = 1
+            }
+        };
+        var service = new OrderService(
+            orders, unitOfWork, outbox, catalogClient, identityClient);
+
+        var result = await service.CreateOrderAsync(
+            Guid.NewGuid(), "access-token", Request(catalogClient.StoreId, catalogClient.BagId));
+
+        Assert.Equal("Pending", result.Status);
+        Assert.NotNull(orders.Added);
+        Assert.NotNull(outbox.Added);
+        Assert.Equal(0, orders.LastPendingCount);
+        Assert.Equal(1, unitOfWork.SaveCalls);
+    }
+
+    private static StoreCatalogClientFake CreateCatalogClient()
+    {
+        var storeId = Guid.NewGuid();
+        var bagId = Guid.NewGuid();
+        return new StoreCatalogClientFake(
+            new StoreClientResponse
+            {
+                Id = storeId,
+                OwnerId = Guid.NewGuid(),
+                Name = "Sample Store",
+                IsActive = true,
+                IsVerify = true
+            },
+            new StoreBagClientResponse
+            {
+                Id = bagId,
+                StoreId = storeId,
+                StoreName = "Sample Store",
+                Name = "Fresh Bag",
+                SalePrice = 69,
+                QuantityRemaining = 8,
+                Status = "Active",
+                PickupStartTime = DateTime.UtcNow.AddHours(1),
+                PickupEndTime = DateTime.UtcNow.AddHours(3),
+                ExpiryDate = DateTime.UtcNow.AddDays(1)
+            });
+    }
+
+    private static CreateOrderRequest Request(Guid storeId, Guid bagId) => new()
+    {
+        StoreId = storeId,
+        ContactNameSnapshot = "Test Buyer",
+        ContactPhoneSnapshot = "0123456789",
+        DeliveryType = "Pickup",
+        Items = [new CreateOrderItemRequest { BagId = bagId, Quantity = 1 }]
+    };
+
     private sealed class StoreCatalogClientFake(
         StoreClientResponse store,
         StoreBagClientResponse bag) : IStoreCatalogClient
     {
+        public Guid StoreId => store.Id;
+        public Guid BagId => bag.Id;
+        public int ReadCount { get; private set; }
+
         public Task<StoreClientResponse?> GetStoreAsync(
             Guid storeId, CancellationToken cancellationToken = default)
-            => Task.FromResult<StoreClientResponse?>(storeId == store.Id ? store : null);
+        {
+            ReadCount++;
+            return Task.FromResult<StoreClientResponse?>(storeId == store.Id ? store : null);
+        }
 
         public Task<StoreBagClientResponse?> GetBagAsync(
             Guid bagId, CancellationToken cancellationToken = default)
-            => Task.FromResult<StoreBagClientResponse?>(bagId == bag.Id ? bag : null);
+        {
+            ReadCount++;
+            return Task.FromResult<StoreBagClientResponse?>(bagId == bag.Id ? bag : null);
+        }
     }
 
     private sealed class IdentityClientFake : IIdentityClient
     {
+        public PurchaseEligibilityClientResponse Eligibility { get; init; } = new()
+        {
+            Score = 100,
+            Tier = "Good",
+            CanCreateOrder = true,
+            MaxPendingOrders = 5
+        };
+
         public Task<PurchaseEligibilityClientResponse> GetPurchaseEligibilityAsync(
             string accessToken, CancellationToken cancellationToken = default)
-            => Task.FromResult(new PurchaseEligibilityClientResponse
-            {
-                Score = 100,
-                Tier = "Good",
-                CanCreateOrder = true,
-                MaxPendingOrders = 5
-            });
+            => Task.FromResult(Eligibility);
     }
 
     private sealed class OrderRepositoryFake : IOrderRepository
     {
         public OrderProfile? Added { get; private set; }
+        public int PendingCount { get; init; }
+        public int? LastPendingCount { get; private set; }
 
         public Task AddAsync(OrderProfile order)
         {
@@ -136,7 +283,10 @@ public class OrderServiceTests
 
         public Task<int> CountPendingForUpdateAsync(
             Guid userId, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
+        {
+            LastPendingCount = PendingCount;
+            return Task.FromResult(PendingCount);
+        }
 
         public Task<OrderProfile?> GetByIdAsync(Guid id)
             => throw new NotSupportedException();

@@ -120,6 +120,7 @@ StyleCopReport.xml
 *.tmp_proj
 *_wpftmp.csproj
 *.log
+tests/Load/.generated/
 *.tlog
 *.vspscc
 *.vssscc
