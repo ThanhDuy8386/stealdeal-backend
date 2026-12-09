@@ -27,6 +27,15 @@ namespace StealDeal.Services.Store.Infrastructure.Repositories
                 .AnyAsync(m => m.MessageId == messageId && m.ConsumerName == consumerName);
         }
 
+        public async Task<bool> ExistsByAggregateAsync(Guid aggregateId, string consumerName, string eventType)
+        {
+            return await _context.ProcessedMessages
+                .AnyAsync(m =>
+                    m.AggregateId == aggregateId &&
+                    m.ConsumerName == consumerName &&
+                    m.EventType == eventType);
+        }
+
         public async Task<ProcessedMessage?> GetAsync(Guid messageId, string consumerName)
         {
             return await _context.ProcessedMessages

@@ -1,4 +1,5 @@
 using StealDeal.Services.Store.Application.DTOs.Events;
+using StealDeal.Services.Store.Application.Exceptions;
 using StealDeal.Services.Store.Application.Messaging;
 using StealDeal.Services.Store.Domain.Interfaces;
 using StealDeal.Services.Store.Domain.Models;
@@ -7,6 +8,8 @@ namespace StealDeal.Services.Store.Application.EventHandlers
 {
     public class InventoryReleaseRequestedEventHandler : IIntegrationEventHandler<InventoryReleaseRequestedEvent>
     {
+        private const string InventoryReleaseRequestedEventType = "inventory.release_requested";
+
         private readonly ISurpriseBagRepository _surpriseBagRepository;
         private readonly IProcessedMessageRepository _processedMessageRepository;
         private readonly IUnitOfWork _unitOfWork;
@@ -26,9 +29,16 @@ namespace StealDeal.Services.Store.Application.EventHandlers
             IntegrationEventContext context,
             CancellationToken cancellationToken = default)
         {
-            await _unitOfWork.ExecuteInTransactionAsync(
-                () => HandleInsideTransactionAsync(@event, context, cancellationToken),
-                cancellationToken);
+            try
+            {
+                await _unitOfWork.ExecuteInTransactionAsync(
+                    () => HandleInsideTransactionAsync(@event, context, cancellationToken),
+                    cancellationToken);
+            }
+            catch (DuplicateProcessedMessageException)
+            {
+                // Another concurrent transaction already recorded this message or order release.
+            }
         }
 
         private async Task HandleInsideTransactionAsync(
@@ -37,6 +47,14 @@ namespace StealDeal.Services.Store.Application.EventHandlers
             CancellationToken cancellationToken)
         {
             if (await _processedMessageRepository.ExistsAsync(context.MessageId, context.ConsumerName))
+            {
+                return;
+            }
+
+            if (await _processedMessageRepository.ExistsByAggregateAsync(
+                @event.OrderId,
+                context.ConsumerName,
+                InventoryReleaseRequestedEventType))
             {
                 return;
             }
@@ -75,7 +93,7 @@ namespace StealDeal.Services.Store.Application.EventHandlers
             {
                 MessageId = context.MessageId,
                 ConsumerName = context.ConsumerName,
-                EventType = context.EventType,
+                EventType = InventoryReleaseRequestedEventType,
                 AggregateId = @event.OrderId,
                 ProcessedAt = DateTime.UtcNow
             });

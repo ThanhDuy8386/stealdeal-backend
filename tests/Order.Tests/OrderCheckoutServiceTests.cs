@@ -47,10 +47,9 @@ public class OrderCheckoutServiceTests
         var expectedOrder = new OrderResponse { Id = Guid.NewGuid() };
 
         var cartClient = new CartClientFake(cart, calls);
-        var catalogClient = new StoreCatalogClientFake(bag, calls);
         var orderService = new OrderServiceFake(expectedOrder, calls);
         var checkout = new OrderCheckoutService(
-            cartClient, catalogClient, orderService);
+            cartClient, orderService);
 
         var result = await checkout.CheckoutFromCartAsync(
             userId,
@@ -65,24 +64,23 @@ public class OrderCheckoutServiceTests
 
         Assert.Same(expectedOrder, result);
         Assert.Equal(
-            "lock,cart,bag,order,delete,release",
+            "lock,cart,order,delete,release",
             string.Join(",", calls));
         Assert.Equal("test-lock", cartClient.ReleasedToken);
-        Assert.Equal(bagId, catalogClient.RequestedBagId);
         Assert.Equal(userId, orderService.RequestedUserId);
+        Assert.Equal("access-token", orderService.RequestedAccessToken);
 
         var created = Assert.IsType<CreateOrderRequest>(
             orderService.CreatedRequest);
         Assert.Equal(storeId, created.StoreId);
-        Assert.Equal("Sample Store", created.StoreNameSnapshot);
         Assert.Equal("Test Buyer", created.ContactNameSnapshot);
         Assert.Equal("0123456789", created.ContactPhoneSnapshot);
 
         var item = Assert.Single(created.Items);
         Assert.Equal(bagId, item.BagId);
         Assert.Equal(2, item.Quantity);
-        Assert.Equal("Fresh Bag", item.BagNameSnapshot);
-        Assert.Equal(69m, item.UnitPriceSnapshot);
+        Assert.Equal("Old bag name", item.BagNameSnapshot);
+        Assert.Equal(99m, item.UnitPriceSnapshot);
     }
 
     [Fact]
@@ -108,24 +106,14 @@ public class OrderCheckoutServiceTests
             }
             ]
         };
-        var bag = new StoreBagClientResponse
-        {
-            Id = bagId,
-            StoreId = storeId,
-            StoreName = "Sample Store",
-            Name = "Test Bag",
-            SalePrice = 69,
-            QuantityRemaining = 0,
-            Status = "Active",
-            PickupEndTime = DateTime.UtcNow.AddHours(3),
-            ExpiryDate = DateTime.UtcNow.AddDays(1)
-        };
 
         var cartClient = new CartClientFake(cart, calls);
-        var catalogClient = new StoreCatalogClientFake(bag, calls);
-        var orderService = new OrderServiceFake(new OrderResponse(), calls);
+        var orderService = new OrderServiceFake(
+            new OrderResponse(),
+            calls,
+            new BadRequestException("Bag 'Test Bag' does not have enough stock."));
         var checkout = new OrderCheckoutService(
-            cartClient, catalogClient, orderService);
+            cartClient, orderService);
 
         await Assert.ThrowsAsync<BadRequestException>(() =>
             checkout.CheckoutFromCartAsync(
@@ -139,9 +127,9 @@ public class OrderCheckoutServiceTests
                     DeliveryType = "Pickup"
                 }));
 
-        Assert.Equal("lock,cart,bag,release", string.Join(",", calls));
+        Assert.Equal("lock,cart,order,release", string.Join(",", calls));
         Assert.Equal("test-lock", cartClient.ReleasedToken);
-        Assert.Null(orderService.CreatedRequest);
+        Assert.DoesNotContain("delete", calls);
     }
 
     private sealed class CartClientFake(
@@ -180,53 +168,66 @@ public class OrderCheckoutServiceTests
         }
     }
 
-    private sealed class StoreCatalogClientFake(
-        StoreBagClientResponse bag, List<string> calls) : IStoreCatalogClient
-    {
-        public Guid? RequestedBagId { get; private set; }
-
-        public Task<StoreBagClientResponse?> GetBagAsync(
-            Guid bagId, CancellationToken ct = default)
-        {
-            calls.Add("bag");
-            RequestedBagId = bagId;
-            return Task.FromResult<StoreBagClientResponse?>(bag);
-        }
-    }
-
     private sealed class OrderServiceFake(
-        OrderResponse response, List<string> calls) : IOrderService
+        OrderResponse response,
+        List<string> calls,
+        Exception? exceptionToThrow = null) : IOrderService
     {
         public Guid? RequestedUserId { get; private set; }
+        public string? RequestedAccessToken { get; private set; }
         public CreateOrderRequest? CreatedRequest { get; private set; }
 
         public Task<OrderResponse> CreateOrderAsync(
-            Guid userId, CreateOrderRequest request)
+            Guid userId,
+            string accessToken,
+            CreateOrderRequest request,
+            CancellationToken cancellationToken = default)
         {
             calls.Add("order");
             RequestedUserId = userId;
+            RequestedAccessToken = accessToken;
             CreatedRequest = request;
+            if (exceptionToThrow is not null)
+                throw exceptionToThrow;
             return Task.FromResult(response);
         }
 
         public Task<OrderResponse> GetOrderByIdAsync(
-            Guid orderId, Guid userId, IEnumerable<string> roles)
+            Guid orderId, Guid userId, IEnumerable<string> roles,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<IEnumerable<OrderResponse>> GetMyOrdersAsync(Guid userId)
             => throw new NotSupportedException();
 
         public Task<IEnumerable<OrderResponse>> GetStoreOrdersAsync(
-            Guid storeId, Guid ownerId)
+            Guid storeId, Guid userId, IEnumerable<string> roles,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<OrderResponse> UpdateOrderStatusAsync(
             Guid orderId, Guid userId, IEnumerable<string> roles,
-            UpdateOrderStatusRequest request)
+            UpdateOrderStatusRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<OrderResponse> MarkNoShowAsync(
+            Guid orderId, Guid userId, IEnumerable<string> roles,
+            MarkOrderNoShowRequest? request,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<OrderReviewEligibilityResponse> CheckReviewEligibilityAsync(
             Guid orderId, Guid buyerId, Guid bagId)
+            => throw new NotSupportedException();
+
+        public Task<AdminOrderStatisticsResponse> GetAdminStatisticsAsync(
+            string? period, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<PagedOrdersResponse> GetAdminOrdersAsync(
+            int page = 1, int pageSize = 10, string? status = null,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }
 }

@@ -77,10 +77,13 @@ public class ExpiredPaymentLateSuccessTests
                 var orderService = new O.Application.Services.OrderService(
                     new O.Infrastructure.Repositories.OrderRepository(orderDb),
                     new O.Infrastructure.Repositories.UnitOfWork(orderDb),
-                    new O.Infrastructure.Repositories.OutboxMessageRepository(orderDb));
+                    new O.Infrastructure.Repositories.OutboxMessageRepository(orderDb),
+                    new StoreDbCatalogClient(storeOptions),
+                    new AllowAllIdentityClient());
 
                 var order = await orderService.CreateOrderAsync(
                     buyerId,
+                    "test-access-token",
                     new O.Application.DTOs.Requests.CreateOrderRequest
                     {
                         StoreId = storeId,

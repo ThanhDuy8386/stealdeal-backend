@@ -23,7 +23,7 @@ public class OrderStatusEventHandlerTests
 
         var orders = new OrderRepositoryFake(order);
         var processed = new ProcessedMessageRepositoryFake();
-        var unitOfWork = new UnitOfWorkFake();
+        var unitOfWork = new UnitOfWorkFake(processed);
         var handler = new OrderStatusEventHandler(
             orders, processed, unitOfWork);
 
@@ -66,7 +66,7 @@ public class OrderStatusEventHandlerTests
 
         var orders = new OrderRepositoryFake(order);
         var processed = new ProcessedMessageRepositoryFake();
-        var unitOfWork = new UnitOfWorkFake();
+        var unitOfWork = new UnitOfWorkFake(processed);
         var handler = new OrderStatusEventHandler(
             orders, processed, unitOfWork);
 
@@ -110,7 +110,7 @@ public class OrderStatusEventHandlerTests
 
         var orders = new OrderRepositoryFake(order);
         var processed = new ProcessedMessageRepositoryFake();
-        var unitOfWork = new UnitOfWorkFake();
+        var unitOfWork = new UnitOfWorkFake(processed);
         var handler = new OrderStatusEventHandler(
             orders, processed, unitOfWork);
 
@@ -154,7 +154,7 @@ public class OrderStatusEventHandlerTests
 
         var orders = new OrderRepositoryFake(order);
         var processed = new ProcessedMessageRepositoryFake();
-        var unitOfWork = new UnitOfWorkFake();
+        var unitOfWork = new UnitOfWorkFake(processed);
         var handler = new OrderStatusEventHandler(
             orders, processed, unitOfWork);
 
@@ -198,7 +198,7 @@ public class OrderStatusEventHandlerTests
 
         var orders = new OrderRepositoryFake(order);
         var processed = new ProcessedMessageRepositoryFake();
-        var unitOfWork = new UnitOfWorkFake();
+        var unitOfWork = new UnitOfWorkFake(processed);
         var handler = new OrderStatusEventHandler(
             orders, processed, unitOfWork);
 
@@ -241,7 +241,27 @@ public class OrderStatusEventHandlerTests
             UpdateCalls++;
         }
 
+        public Task<bool> TryUpdatePendingStatusAsync(
+            Guid orderId, string status, DateTime updatedAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            if (order.Id != orderId ||
+                !order.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(false);
+            }
+
+            order.Status = status;
+            order.UpdatedAt = updatedAtUtc;
+            UpdateCalls++;
+            return Task.FromResult(true);
+        }
+
         public Task AddAsync(OrderProfile value)
+            => throw new NotSupportedException();
+
+        public Task<int> CountPendingForUpdateAsync(
+            Guid userId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<IEnumerable<OrderProfile>> GetByUserIdAsync(Guid userId)
@@ -249,12 +269,28 @@ public class OrderStatusEventHandlerTests
 
         public Task<IEnumerable<OrderProfile>> GetByStoreIdAsync(Guid storeId)
             => throw new NotSupportedException();
+
+        public Task<bool> TryMarkNoShowAsync(
+            Guid orderId, DateTime pickupDeadlineUtc, DateTime occurredAtUtc,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<AdminOrderStatistics> GetAdminStatisticsAsync(
+            DateTime? fromUtc, DateTime? toUtc,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<(List<OrderProfile> Items, int TotalCount)> GetPagedAsync(
+            int page, int pageSize, string? status,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class ProcessedMessageRepositoryFake
         : IProcessedMessageRepository
     {
         public ProcessedMessage? Added { get; private set; }
+        public int AddCalls { get; private set; }
 
         public Task<bool> ExistsAsync(Guid messageId, string consumerName)
             => Task.FromResult(
@@ -265,6 +301,7 @@ public class OrderStatusEventHandlerTests
         public Task AddAsync(ProcessedMessage message)
         {
             Added = message;
+            AddCalls++;
             return Task.CompletedTask;
         }
 
@@ -273,7 +310,8 @@ public class OrderStatusEventHandlerTests
             => throw new NotSupportedException();
     }
 
-    private sealed class UnitOfWorkFake : IUnitOfWork
+    private sealed class UnitOfWorkFake(ProcessedMessageRepositoryFake processed)
+        : IUnitOfWork
     {
         public int SaveCalls { get; private set; }
 
@@ -281,6 +319,17 @@ public class OrderStatusEventHandlerTests
         {
             SaveCalls++;
             return Task.FromResult(1);
+        }
+
+        public async Task ExecuteInTransactionAsync(
+            Func<Task> action, CancellationToken cancellationToken = default)
+        {
+            var beforeAdds = processed.AddCalls;
+            await action();
+            if (processed.AddCalls > beforeAdds)
+            {
+                await SaveChangesAsync();
+            }
         }
     }
 }

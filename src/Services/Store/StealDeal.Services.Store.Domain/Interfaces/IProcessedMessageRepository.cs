@@ -8,6 +8,7 @@ namespace StealDeal.Services.Store.Domain.Interfaces
     {
         Task AddAsync(ProcessedMessage processedMessage);
         Task<bool> ExistsAsync(Guid messageId, string consumerName);
+        Task<bool> ExistsByAggregateAsync(Guid aggregateId, string consumerName, string eventType);
         Task<ProcessedMessage?> GetAsync(Guid messageId, string consumerName);
     }
 }
