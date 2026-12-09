@@ -173,6 +173,10 @@ namespace StealDeal.Services.Store.Infrastructure.Migrations
                     b.HasIndex("MessageId", "ConsumerName")
                         .IsUnique();
 
+                    b.HasIndex("AggregateId", "ConsumerName", "EventType")
+                        .IsUnique()
+                        .HasFilter("[AggregateId] IS NOT NULL AND [EventType] = N'inventory.release_requested'");
+
                     b.ToTable("ProcessedMessages");
                 });
 

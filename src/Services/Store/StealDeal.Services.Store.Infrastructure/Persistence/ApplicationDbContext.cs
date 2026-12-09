@@ -142,6 +142,10 @@ namespace StealDeal.Services.Store.Infrastructure.Persistence
                 entity.HasIndex(m => new { m.MessageId, m.ConsumerName })
                     .IsUnique();
 
+                entity.HasIndex(m => new { m.AggregateId, m.ConsumerName, m.EventType })
+                    .IsUnique()
+                    .HasFilter("[AggregateId] IS NOT NULL AND [EventType] = N'inventory.release_requested'");
+
                 entity.Property(m => m.MessageId)
                     .IsRequired();
 

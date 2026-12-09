@@ -1,7 +1,9 @@
 ﻿using System.Text.Json;
 using StealDeal.Services.Order.Application.DTOs.Events;
 using StealDeal.Services.Order.Application.DTOs.Requests;
+using StealDeal.Services.Order.Application.DTOs.Response;
 using StealDeal.Services.Order.Application.Services;
+using StealDeal.Services.Order.Application.Services.Interfaces;
 using StealDeal.Services.Order.Domain.Interfaces;
 using StealDeal.Services.Order.Domain.Models;
 
@@ -16,13 +18,39 @@ public class OrderServiceTests
         var storeId = Guid.NewGuid();
         var bagId = Guid.NewGuid();
 
+        var store = new StoreClientResponse
+        {
+            Id = storeId,
+            OwnerId = Guid.NewGuid(),
+            Name = "Sample Store",
+            IsActive = true,
+            IsVerify = true
+        };
+        var bag = new StoreBagClientResponse
+        {
+            Id = bagId,
+            StoreId = storeId,
+            StoreName = "Sample Store",
+            Name = "Fresh Bag",
+            SalePrice = 69,
+            QuantityRemaining = 5,
+            Status = "Active",
+            PickupStartTime = DateTime.UtcNow.AddHours(1),
+            PickupEndTime = DateTime.UtcNow.AddHours(3),
+            ExpiryDate = DateTime.UtcNow.AddDays(1)
+        };
+
         var orders = new OrderRepositoryFake();
         var outbox = new OutboxRepositoryFake();
         var unitOfWork = new UnitOfWorkFake(orders, outbox);
-        var service = new OrderService(orders, unitOfWork, outbox);
+        var catalogClient = new StoreCatalogClientFake(store, bag);
+        var identityClient = new IdentityClientFake();
+        var service = new OrderService(
+            orders, unitOfWork, outbox, catalogClient, identityClient);
 
         var result = await service.CreateOrderAsync(
             buyerId,
+            "access-token",
             new CreateOrderRequest
             {
                 StoreId = storeId,
@@ -70,6 +98,32 @@ public class OrderServiceTests
         Assert.True(unitOfWork.HadOrderAndMessageAtSave);
     }
 
+    private sealed class StoreCatalogClientFake(
+        StoreClientResponse store,
+        StoreBagClientResponse bag) : IStoreCatalogClient
+    {
+        public Task<StoreClientResponse?> GetStoreAsync(
+            Guid storeId, CancellationToken cancellationToken = default)
+            => Task.FromResult<StoreClientResponse?>(storeId == store.Id ? store : null);
+
+        public Task<StoreBagClientResponse?> GetBagAsync(
+            Guid bagId, CancellationToken cancellationToken = default)
+            => Task.FromResult<StoreBagClientResponse?>(bagId == bag.Id ? bag : null);
+    }
+
+    private sealed class IdentityClientFake : IIdentityClient
+    {
+        public Task<PurchaseEligibilityClientResponse> GetPurchaseEligibilityAsync(
+            string accessToken, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PurchaseEligibilityClientResponse
+            {
+                Score = 100,
+                Tier = "Good",
+                CanCreateOrder = true,
+                MaxPendingOrders = 5
+            });
+    }
+
     private sealed class OrderRepositoryFake : IOrderRepository
     {
         public OrderProfile? Added { get; private set; }
@@ -79,6 +133,10 @@ public class OrderServiceTests
             Added = order;
             return Task.CompletedTask;
         }
+
+        public Task<int> CountPendingForUpdateAsync(
+            Guid userId, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
 
         public Task<OrderProfile?> GetByIdAsync(Guid id)
             => throw new NotSupportedException();
@@ -90,6 +148,26 @@ public class OrderServiceTests
             => throw new NotSupportedException();
 
         public void Update(OrderProfile order)
+            => throw new NotSupportedException();
+
+        public Task<bool> TryUpdatePendingStatusAsync(
+            Guid orderId, string status, DateTime updatedAtUtc,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> TryMarkNoShowAsync(
+            Guid orderId, DateTime pickupDeadlineUtc, DateTime occurredAtUtc,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<AdminOrderStatistics> GetAdminStatisticsAsync(
+            DateTime? fromUtc, DateTime? toUtc,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<(List<OrderProfile> Items, int TotalCount)> GetPagedAsync(
+            int page, int pageSize, string? status,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }
 
@@ -123,6 +201,13 @@ public class OrderServiceTests
             HadOrderAndMessageAtSave =
                 orders.Added is not null && outbox.Added is not null;
             return Task.FromResult(2);
+        }
+
+        public async Task ExecuteInTransactionAsync(
+            Func<Task> action, CancellationToken cancellationToken = default)
+        {
+            await action();
+            await SaveChangesAsync();
         }
     }
 }

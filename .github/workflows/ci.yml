@@ -1,6 +1,9 @@
 name: Backend CI
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -29,6 +32,12 @@ jobs:
       run_migrator: ${{ steps.matrix.outputs.run_migrator }}
       application_code_changed: ${{ steps.matrix.outputs.application_code_changed }}
       compose_changed: ${{ steps.matrix.outputs.compose_changed }}
+      run_unit_tests: ${{ steps.matrix.outputs.run_unit_tests }}
+      run_order_unit_tests: ${{ steps.matrix.outputs.run_order_unit_tests }}
+      run_payment_unit_tests: ${{ steps.matrix.outputs.run_payment_unit_tests }}
+      run_integration_tests: ${{ steps.matrix.outputs.run_integration_tests }}
+      run_store_integration_tests: ${{ steps.matrix.outputs.run_store_integration_tests }}
+      run_purchase_flow_tests: ${{ steps.matrix.outputs.run_purchase_flow_tests }}
 
     steps:
       - name: Checkout source code
@@ -65,6 +74,16 @@ jobs:
               - 'src/Services/database/DatabaseMigrator/**'
             compose:
               - 'src/Services/docker-compose.yml'
+            order_tests:
+              - 'tests/Order.Tests/**'
+            payment_tests:
+              - 'tests/Payment.Tests/**'
+            store_tests:
+              - 'tests/Store.Tests/**'
+            purchase_flow_tests:
+              - 'tests/PurchaseFlow.Tests/**'
+            ci_workflow:
+              - '.github/workflows/ci.yml'
 
       - name: Build service matrices
         id: matrix
@@ -82,6 +101,11 @@ jobs:
           PAYMENT_MIGRATOR_CHANGED: ${{ steps.filter.outputs.payment_migrator }}
           DATABASE_MIGRATOR_CHANGED: ${{ steps.filter.outputs.database_migrator }}
           COMPOSE_CHANGED: ${{ steps.filter.outputs.compose }}
+          ORDER_TESTS_CHANGED: ${{ steps.filter.outputs.order_tests }}
+          PAYMENT_TESTS_CHANGED: ${{ steps.filter.outputs.payment_tests }}
+          STORE_TESTS_CHANGED: ${{ steps.filter.outputs.store_tests }}
+          PURCHASE_FLOW_TESTS_CHANGED: ${{ steps.filter.outputs.purchase_flow_tests }}
+          CI_WORKFLOW_CHANGED: ${{ steps.filter.outputs.ci_workflow }}
           FULL_BUILD: ${{ inputs.full_build == true }}
         run: |
           set -euo pipefail
@@ -188,6 +212,36 @@ jobs:
               image_env: "DATABASE_MIGRATOR_IMAGE"
             }] else [] end)')
 
+          run_order_unit_tests=false
+          if [[ "$ORDER_CHANGED" == "true" || "$ORDER_TESTS_CHANGED" == "true" || "$CI_WORKFLOW_CHANGED" == "true" || "$FULL_BUILD" == "true" ]]; then
+            run_order_unit_tests=true
+          fi
+
+          run_payment_unit_tests=false
+          if [[ "$PAYMENT_CHANGED" == "true" || "$PAYMENT_TESTS_CHANGED" == "true" || "$CI_WORKFLOW_CHANGED" == "true" || "$FULL_BUILD" == "true" ]]; then
+            run_payment_unit_tests=true
+          fi
+
+          run_unit_tests=false
+          if [[ "$run_order_unit_tests" == "true" || "$run_payment_unit_tests" == "true" ]]; then
+            run_unit_tests=true
+          fi
+
+          run_store_integration_tests=false
+          if [[ "$STORE_CHANGED" == "true" || "$STORE_TESTS_CHANGED" == "true" || "$DATABASE_MIGRATOR_CHANGED" == "true" || "$CI_WORKFLOW_CHANGED" == "true" || "$FULL_BUILD" == "true" ]]; then
+            run_store_integration_tests=true
+          fi
+
+          run_purchase_flow_tests=false
+          if [[ "$ORDER_CHANGED" == "true" || "$STORE_CHANGED" == "true" || "$PAYMENT_CHANGED" == "true" || "$PURCHASE_FLOW_TESTS_CHANGED" == "true" || "$DATABASE_MIGRATOR_CHANGED" == "true" || "$CI_WORKFLOW_CHANGED" == "true" || "$FULL_BUILD" == "true" ]]; then
+            run_purchase_flow_tests=true
+          fi
+
+          run_integration_tests=false
+          if [[ "$run_store_integration_tests" == "true" || "$run_purchase_flow_tests" == "true" ]]; then
+            run_integration_tests=true
+          fi
+
           api_services=$(jq -c '[.[] | .name]' <<< "$api_matrix")
           docker_services=$(jq -c '[.[] | .name]' <<< "$docker_matrix")
           has_api=$(jq -r 'length > 0' <<< "$api_matrix")
@@ -220,6 +274,12 @@ jobs:
           echo "run_migrator=$migrator_changed" >> "$GITHUB_OUTPUT"
           echo "application_code_changed=$application_code_changed" >> "$GITHUB_OUTPUT"
           echo "compose_changed=$compose_changed" >> "$GITHUB_OUTPUT"
+          echo "run_unit_tests=$run_unit_tests" >> "$GITHUB_OUTPUT"
+          echo "run_order_unit_tests=$run_order_unit_tests" >> "$GITHUB_OUTPUT"
+          echo "run_payment_unit_tests=$run_payment_unit_tests" >> "$GITHUB_OUTPUT"
+          echo "run_integration_tests=$run_integration_tests" >> "$GITHUB_OUTPUT"
+          echo "run_store_integration_tests=$run_store_integration_tests" >> "$GITHUB_OUTPUT"
+          echo "run_purchase_flow_tests=$run_purchase_flow_tests" >> "$GITHUB_OUTPUT"
 
       - name: Validate Compose configuration and required secrets
         env:
@@ -263,6 +323,7 @@ jobs:
           done
 
       - name: Upload deployment manifest
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: backend-deployment-${{ github.sha }}
@@ -270,7 +331,7 @@ jobs:
           retention-days: 7
 
   dotnet:
-    name: Build and test changed .NET services
+    name: Build changed .NET services
     needs: detect
     if: needs.detect.outputs.has_api == 'true'
     runs-on: ubuntu-latest
@@ -294,18 +355,89 @@ jobs:
       - name: Build service
         run: dotnet build "${{ matrix.service.solution }}" --configuration Release --no-restore
 
-      - name: Run service tests
-        run: dotnet test "${{ matrix.service.solution }}" --configuration Release --no-build
+  unit-tests:
+    name: Run backend unit tests
+    needs: detect
+    if: needs.detect.outputs.run_unit_tests == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run Order unit tests
+        if: needs.detect.outputs.run_order_unit_tests == 'true'
+        run: dotnet test tests/Order.Tests/Order.Tests.csproj --configuration Release --verbosity normal
+
+      - name: Run Payment unit tests
+        if: needs.detect.outputs.run_payment_unit_tests == 'true'
+        run: dotnet test tests/Payment.Tests/Payment.Tests.csproj --configuration Release --verbosity normal
+
+  integration-tests:
+    name: Run SQL Server integration & saga tests
+    needs: detect
+    if: needs.detect.outputs.run_integration_tests == 'true'
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "CiTestPassword123!"
+        ports:
+          - 1433:1433
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Migrate test databases
+        env:
+          MSSQL_HOST: 127.0.0.1
+          MSSQL_PORT: "1433"
+          MSSQL_SA_PASSWORD: "CiTestPassword123!"
+        run: dotnet run --project src/Services/database/DatabaseMigrator/StealDeal.DatabaseMigrator.csproj --configuration Release
+
+      - name: Run Store integration & concurrency tests
+        if: needs.detect.outputs.run_store_integration_tests == 'true'
+        env:
+          STORE_TEST_DB_CONNECTION: "Server=127.0.0.1,1433;Database=StealDealStoreDb;User Id=sa;Password=CiTestPassword123!;TrustServerCertificate=True;Encrypt=False"
+        run: dotnet test tests/Store.Tests/Store.Tests.csproj --configuration Release --verbosity normal
+
+      - name: Run PurchaseFlow saga & race tests
+        if: needs.detect.outputs.run_purchase_flow_tests == 'true'
+        env:
+          ORDER_TEST_DB_CONNECTION: "Server=127.0.0.1,1433;Database=StealDealOrderDb;User Id=sa;Password=CiTestPassword123!;TrustServerCertificate=True;Encrypt=False"
+          STORE_TEST_DB_CONNECTION: "Server=127.0.0.1,1433;Database=StealDealStoreDb;User Id=sa;Password=CiTestPassword123!;TrustServerCertificate=True;Encrypt=False"
+          PAYMENT_TEST_DB_CONNECTION: "Server=127.0.0.1,1433;Database=StealDealPaymentDb;User Id=sa;Password=CiTestPassword123!;TrustServerCertificate=True;Encrypt=False"
+          PAYMENT_EXPIRY_TEST_DB_CONNECTION: "Server=127.0.0.1,1433;Database=StealDealPaymentDb;User Id=sa;Password=CiTestPassword123!;TrustServerCertificate=True;Encrypt=False"
+        run: dotnet test tests/PurchaseFlow.Tests/PurchaseFlow.Tests.csproj --configuration Release --verbosity normal
 
   docker:
     name: Build and push changed Docker images
     needs:
       - detect
       - dotnet
+      - unit-tests
+      - integration-tests
     if: >-
       always() &&
+      github.event_name != 'pull_request' &&
       needs.detect.outputs.has_docker == 'true' &&
-      (needs.dotnet.result == 'success' || needs.dotnet.result == 'skipped')
+      (needs.dotnet.result == 'success' || needs.dotnet.result == 'skipped') &&
+      (needs.unit-tests.result == 'success' || needs.unit-tests.result == 'skipped') &&
+      (needs.integration-tests.result == 'success' || needs.integration-tests.result == 'skipped')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
