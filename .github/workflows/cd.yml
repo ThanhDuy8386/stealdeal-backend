@@ -135,7 +135,25 @@ jobs:
               refresh_secrets: $refresh_secrets
             }' > .deploy/deployment-manifest.json
 
+      - name: Check if deployment is required
+        id: check_deploy
+        run: |
+          set -euo pipefail
+
+          should_deploy=$(jq -r '
+            ((.api_services // [] | length) > 0) or
+            (.run_migrator // false) or
+            (.compose_changed // false) or
+            (.refresh_secrets // false)
+          ' .deploy/deployment-manifest.json)
+
+          echo "should_deploy=$should_deploy" >> "$GITHUB_OUTPUT"
+          if [[ "$should_deploy" != "true" ]]; then
+            echo "No production service, migration, compose, or secret refresh changes detected; skipping EC2 deployment."
+          fi
+
       - name: Configure AWS credentials
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -144,6 +162,7 @@ jobs:
           allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
 
       - name: Deploy through SSM
+        if: steps.check_deploy.outputs.should_deploy == 'true'
         env:
           IMAGE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.image_sha || github.event.workflow_run.head_sha }}
         run: |
